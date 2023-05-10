@@ -46,8 +46,13 @@ int rm_thread_ended()
 
 int rm_claim (int claim[])
 {
-    int ret = 0;
-    return(ret);
+    for (int i = 0; i < N; i++) {
+        if (claim[i] > ExistingRes[i]) {
+            return -1; // Error: Claim exceeds existing resource instances
+        }
+    }
+
+    return 0;
 }
 
 
