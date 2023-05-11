@@ -11,10 +11,10 @@ int DA;  // indicates if deadlocks will be avoided or not
 int N;   // number of processes
 int M;   // number of resource types
 int ExistingRes[MAXR]; // Existing resources vector
+int MaxDemand[MAXP][MAXR];
 
 pthread_t original_tid[MAXP]; // Original thread ids
-
-
+int thread_active[MAXP]; // Current state of threads, 0 -> active || -1 -> terminated
 
 //..... other definitions/variables .....
 //.....
@@ -33,7 +33,8 @@ int rm_thread_started(int tid)
     }
     else {
         printf("Thread %d has become alive.", tid);
-        original_tid[tid] = pthread_self() ;
+        original_tid[tid] = pthread_self();
+        thread_active[tid] = 0;
     }
 
     return 0;
@@ -42,8 +43,20 @@ int rm_thread_started(int tid)
 
 int rm_thread_ended()
 {
-    int ret = 0;
-    return (ret);
+    //find the running thread id.
+    for( int i = 0; i < N; i++ ){
+        if( original_tid[i] == pthread_self() ){
+            if( thread_active[i] != 0 ) {
+                // thread_active[i] should be 0.
+                printf( "ERROR: Thread %d is already terminated!", i );
+                return -1;
+            }
+            thread_active[i] = -1;
+            return 0;
+        }
+    }
+    printf( "ERROR: Thread not found during termination!" );
+    return -1;
 }
 
 
@@ -53,6 +66,20 @@ int rm_claim (int claim[])
         if (claim[i] > ExistingRes[i]) {
             return -1; // Error: Claim exceeds existing resource instances
         }
+    }
+
+    int running_tid;
+
+    //find the running thread id.
+    for( int i = 0; i < N; i++ ){
+        if( original_tid[i] == pthread_self() ){
+            running_tid = i;
+        }
+    }
+
+    // populate MaxDemand array with claim info
+    for( int i = 0; i < N; i++ ) {
+        MaxDemand[running_tid][i] = claim[i];
     }
 
     return 0;
