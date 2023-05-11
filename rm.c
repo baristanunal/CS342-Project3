@@ -12,8 +12,8 @@ int N;   // number of processes
 int M;   // number of resource types
 int ExistingRes[MAXR]; // Existing resources vector
 
-//TODO decide pthread_t original_tid[MAXP]; instead of int?
-int original_tid[MAXP]; // Original thread ids
+pthread_t original_tid[MAXP]; // Original thread ids
+
 
 
 //..... other definitions/variables .....
@@ -33,7 +33,7 @@ int rm_thread_started(int tid)
     }
     else {
         printf("Thread %d has become alive.", tid);
-        original_tid[tid] = int(pthread_self());
+        original_tid[tid] = pthread_self() ;
     }
 
     return 0;
