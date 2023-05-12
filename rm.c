@@ -109,6 +109,7 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
         ExistingRes[i] = r_exist[i];
     // resources initialized (created)
 
+    //TODO: her thread N tane mi condition var initlicek? N * M tane cond_var olur?
     //initialize the condition variables
     for (int i = 0; i < N; ++i) {
         pthread_cond_init(&g_cv_arr[i], NULL);
@@ -126,16 +127,29 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
     return 0;
 }
 
-
 int rm_request (int request[])
 {
-    int running_tid;
+    pthread_mutex_lock(&g_lock);
+
+    // Set the running thread id to -1, then find the original tid.
+    int running_tid = -1;
 
     // Find the running thread id.
     for( int i = 0; i < N; i++ ) {
         if( OriginalTid[i] == pthread_self() ){
             running_tid = i;
         }
+    }
+
+    // Check if the thread is found, else --error--
+    if (running_tid == -1) {
+
+        printf("The thread can not be found...");
+
+        // Unlock the mutex lock.
+        pthread_mutex_unlock(&g_lock);
+
+        return -1;
     }
 
     // Check if request is valid.
@@ -146,6 +160,34 @@ int rm_request (int request[])
             return -1;
         }
     }
+
+    // Add the valid request to Request Matrix.
+    for (int i = 0; i < M; ++i) {
+        Request[running_tid][i] += request[i];
+    }
+
+    // Check for availability of the resources.
+    int available = 0;      // var for availability, 1: available - 0: unavailable
+
+    while (!available) {
+
+        available = 1;
+
+        for (int i = 0; i < M; i++) {
+            if (request[i] > ExistingRes[i]) {      // BREAK - if a request exceeds the available amount, sources are not available.
+                available = 0;
+                break;
+            }
+        }
+
+        if (!available) {   // if the sources are not available, wait for signal to try again.
+            pthread_cond_wait(&g_cv_arr[running_tid], &g_lock);
+        }
+
+    }
+
+
+
 
     if( DA ){   //deadlock avoidance
 
