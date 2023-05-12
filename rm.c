@@ -12,9 +12,12 @@ int N;   // number of processes
 int M;   // number of resource types
 int ExistingRes[MAXR]; // Existing resources vector
 int MaxDemand[MAXP][MAXR];
+int Allocated[MAXP][MAXR];
+int Need[MAXP][MAXR];
+int Request[MAXP][MAXR];
 
-pthread_t original_tid[MAXP]; // Original thread ids
-int thread_active[MAXP]; // Current state of threads, 0 -> active || -1 -> terminated
+pthread_t OriginalTid[MAXP]; // Original thread ids
+int ThreadActive[MAXP]; // Current state of threads, 0 -> active || -1 -> terminated
 
 //..... other definitions/variables .....
 //.....
@@ -33,8 +36,8 @@ int rm_thread_started(int tid)
     }
     else {
         printf("Thread %d has become alive.", tid);
-        original_tid[tid] = pthread_self();
-        thread_active[tid] = 0;
+        OriginalTid[tid] = pthread_self();
+        ThreadActive[tid] = 0;
     }
 
     return 0;
@@ -45,13 +48,13 @@ int rm_thread_ended()
 {
     //find the running thread id.
     for( int i = 0; i < N; i++ ){
-        if( original_tid[i] == pthread_self() ){
-            if( thread_active[i] != 0 ) {
+        if( OriginalTid[i] == pthread_self() ){
+            if( ThreadActive[i] != 0 ) {
                 // thread_active[i] should be 0.
                 printf( "ERROR: Thread %d is already terminated!", i );
                 return -1;
             }
-            thread_active[i] = -1;
+            ThreadActive[i] = -1;
             return 0;
         }
     }
@@ -72,7 +75,7 @@ int rm_claim (int claim[])
 
     //find the running thread id.
     for( int i = 0; i < N; i++ ){
-        if( original_tid[i] == pthread_self() ){
+        if( OriginalTid[i] == pthread_self() ){
             running_tid = i;
         }
     }
@@ -97,6 +100,10 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
     DA = avoid;
     N = p_count;
     M = r_count;
+
+    // initialize the mutex lock
+    pthread_mutex_init( &g_lock, NULL );
+
     // initialize (create) resources
     for (int i = 0; i < M; ++i)
         ExistingRes[i] = r_exist[i];
@@ -107,15 +114,73 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
         pthread_cond_init(&g_cv_arr[i], NULL);
     }
 
+    // initialize allocated, demand, and need arrays
+    for( int i = 0; i < N; i++ ){
+        for( int j = 0; j < M; j++ ){
+            Allocated[i][j] = 0;
+            MaxDemand[i][j] = 0;
+            Need[i][j] = 0;
+        }
+    }
+
     return 0;
 }
 
 
 int rm_request (int request[])
 {
-    int ret = 0;
-    
-    return(ret);
+    int running_tid;
+
+    // Find the running thread id.
+    for( int i = 0; i < N; i++ ) {
+        if( OriginalTid[i] == pthread_self() ){
+            running_tid = i;
+        }
+    }
+
+    // Check if request is valid.
+    for( int i = 0; i < N; i++ ) {
+        if( Allocated[running_tid][i] + request[i] > MaxDemand[running_tid][i] ) {
+            printf( "ERROR: Sum of the request and allocated resources of thread #%d is greater than "
+                    "its maximum demand for resource #%d!", running_tid, i );
+            return -1;
+        }
+    }
+
+    if( DA ){   //deadlock avoidance
+
+    }
+    else {      //deadlock detection
+
+        // 1. Let work and finish be vectors of length N and M, respectively.
+        int work[M];
+        int finish[N];
+
+        for( int i = 0; i < N; i++ ) {
+            work[i] = ExistingRes[i];
+            finish[i] = 1;      // assume all processes are finished
+        }
+        
+        for( int i = 0; i < N; i++ ) {
+            if( Request[running_tid][i] != 0 ){     // if there is any request, change it to unfinished
+                finish[i] = 0;
+            }
+        }
+
+        // 2. Find an index i such that
+        for( int i = 0; i < N; i++ ){
+            if( finish[i] == 0 && request[i] <= work[i] ){
+
+            }
+        }
+
+
+        pthread_mutex_lock( &g_lock );
+
+        pthread_mutex_unlock( &g_lock );
+    }
+
+    return 0;
 }
 
 
