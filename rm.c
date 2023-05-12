@@ -11,13 +11,14 @@ int DA;  // indicates if deadlocks will be avoided or not
 int N;   // number of processes
 int M;   // number of resource types
 int ExistingRes[MAXR]; // Existing resources vector
+int Available[MAXR];
 int MaxDemand[MAXP][MAXR];
 int Allocated[MAXP][MAXR];
 int Need[MAXP][MAXR];
 int Request[MAXP][MAXR];
 
-pthread_t OriginalTid[MAXP]; // Original thread ids
-int ThreadActive[MAXP]; // Current state of threads, 0 -> active || -1 -> terminated
+pthread_t OriginalTid[MAXP];    // Original thread ids
+int ThreadActive[MAXP];         // Current state of threads, 0 -> active || -1 -> terminated
 
 //..... other definitions/variables .....
 //.....
@@ -35,7 +36,7 @@ int rm_thread_started(int tid)
         return -1;
     }
     else {
-        printf("Thread %d has become alive.", tid);
+        printf("Thread %d has become alive.\n", tid);
         OriginalTid[tid] = pthread_self();
         ThreadActive[tid] = 0;
     }
@@ -51,23 +52,24 @@ int rm_thread_ended()
         if( OriginalTid[i] == pthread_self() ){
             if( ThreadActive[i] != 0 ) {
                 // thread_active[i] should be 0.
-                printf( "ERROR: Thread %d is already terminated!", i );
+                printf( "ERROR: Thread %d is already terminated!\n", i );
                 return -1;
             }
             ThreadActive[i] = -1;
             return 0;
         }
     }
-    printf( "ERROR: Thread not found during termination!" );
+    printf( "ERROR: Thread not found during termination!\n" );
     return -1;
 }
 
-//TODO INIT NEED MATRIX && UPDATE MAX DEMAND MATRIX
+
 int rm_claim (int claim[])
 {
     for (int i = 0; i < N; i++) {
         if (claim[i] > ExistingRes[i]) {
-            return -1; // Error: Claim exceeds existing resource instances
+            printf("ERROR: Claim exceeds existing resource instances!\n");
+            return -1;
         }
     }
 
@@ -80,9 +82,20 @@ int rm_claim (int claim[])
         }
     }
 
-    // populate MaxDemand array with claim info
-    for( int i = 0; i < N; i++ ) {
-        MaxDemand[running_tid][i] = claim[i];
+    // populate MaxDemand and Need matrix with claim info if D.A.
+    if (DA) {
+        for( int i = 0; i < N; i++ ) {
+            MaxDemand[running_tid][i] = claim[i];
+            Need[running_tid][i] = claim[i];
+        }
+    }
+    else {
+        // no need for these matrices -- populate them with 0.
+        for( int i = 0; i < N; i++ ) {
+            MaxDemand[running_tid][i] = 0;
+            Need[running_tid][i] = 0;
+        }
+
     }
 
     return 0;
@@ -93,7 +106,7 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
 {
     // check the process & thread amounts
     if( ( p_count < 0 || p_count > MAXP ) || ( r_count < 0 ) || ( r_count > MAXP ) ){
-        printf("ERROR: Invalid amount of processes || threads! Cant be negative or bigger than 100. \n");
+        printf("ERROR: Invalid amount of processes || threads! Cant be negative or bigger than 100!\n");
         return -1;
     }
     
@@ -104,16 +117,15 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
     // initialize the mutex lock
     pthread_mutex_init( &g_lock, NULL );
 
-    // initialize (create) resources
-    for (int i = 0; i < M; i++)
-        ExistingRes[i] = r_exist[i];
-    // resources initialized (created)
+    //initialize the condition variable
+    pthread_cond_init(&g_cv, NULL);
 
-    //TODO: her thread N tane mi condition var initlicek? N * M tane cond_var olur?
-    //initialize the condition variables
-    for (int i = 0; i < N; i++) {
-        pthread_cond_init(&g_cv, NULL);
+    // initialize (create) resources
+    for (int i = 0; i < M; i++) {
+        Available[i] = r_exist[i];
+        ExistingRes[i] = r_exist[i];
     }
+    // resources initialized (created)
 
     // initialize allocated, demand, and need arrays
     for( int i = 0; i < N; i++ ){
@@ -139,9 +151,11 @@ int rm_request (int request[])
         }
     }
 
+    printf("\n Running tid: %d\n", running_tid);
+
     // Check if the thread is found, else --error--
     if (running_tid == -1) {
-        printf("ERROR: The thread can not be found...\n");
+        printf("ERROR: The thread can not be found in rm_request.\n");
         return -1;
     }
 
@@ -170,7 +184,7 @@ int rm_request (int request[])
         available = 1;
 
         for (int i = 0; i < M; i++) {
-            if (request[i] > ExistingRes[i]) {      // BREAK - if a request exceeds the available amount, sources are not available.
+            if (request[i] > Available[i]) {      // BREAK - if a request exceeds the available amount, sources are not available.
                 available = 0;
                 break;
             }
@@ -194,7 +208,7 @@ int rm_request (int request[])
         }
 
         Allocated[running_tid][i] += request[i];        //Update the Allocated Matrix.
-        ExistingRes[i] = ExistingRes[i] - request[i];   //Update the Existing Resources.
+        Available[i] = Available[i] - request[i];   //Update the Existing Resources.
     }
 
     // Update the Request Matrix.
@@ -215,7 +229,7 @@ int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 other
 
     // 1. Initialize Work vector.
     for( int i = 0; i < N; i++ ) {
-        pool[i] = ExistingRes[i];
+        pool[i] = Available[i];
         finish[i] = 1;      // assume all processes are finished
     }
 
@@ -270,7 +284,7 @@ int rm_release( int release[] ) {
 
     // Check if the thread is found, else --error--
     if (running_tid == -1) {
-        printf("ERROR: The thread can not be found!\n");
+        printf("ERROR: The thread can not be foundin rm_release!\n");
         return -1;
     }
 
@@ -287,7 +301,7 @@ int rm_release( int release[] ) {
     // 2. Release the resources.
     for( int i = 0; i < M; i++ ) {
         Allocated[running_tid][i] = Allocated[running_tid][i] - release[i]; // Update the Allocated.
-        ExistingRes[i] = ExistingRes[i] + release[i];                       // Update the Existing Resources.
+        Available[i] = Available[i] + release[i];                       // Update the Existing Resources.
 
         if (DA) {
             Need[running_tid][i] = Need[running_tid][i] + release[i];
@@ -303,7 +317,6 @@ int rm_release( int release[] ) {
 
 
 int rm_detection() {
-    int ret = 0;
 
     // Set the running thread id to -1, then find the original tid.
     int running_tid = -1;
@@ -317,7 +330,7 @@ int rm_detection() {
 
     // Check if the thread is found, else --error--
     if (running_tid == -1) {
-        printf("ERROR: The thread can not be found...\n");
+        printf("ERROR: The thread can not be found in rm_detection.\n");
         return -1;
     }
 
@@ -325,29 +338,161 @@ int rm_detection() {
     // 1. Let work and finish be vectors of length N and M, respectively.
     int work[M];
     int finish[N];
+    int deadlock_count = 0;
+
+    pthread_mutex_lock(&g_lock);
 
     for( int i = 0; i < N; i++ ) {
-        work[i] = ExistingRes[i];
+        work[i] = Available[i];
         finish[i] = 1;      // assume all processes are finished
     }
 
     for( int i = 0; i < N; i++ ) {
-        if( Request[running_tid][i] != 0 ){     // if there is any request, change it to unfinished
-            finish[i] = 0;
+        for( int j = 0; j < N; j++ ) {
+            if( Request[i][j] != 0 ) { // if there is any request, change it to unfinished
+                finish[i] = 0;
+                break;
+            }
         }
     }
 
-    // 2. Find an index i such that
-    for( int i = 0; i < N; i++ ){
-        if( finish[i] == 0 && request[i] <= work[i] ){
+    // 2. Find a process that is not finished and request is less than or equal to work.
+    for( int i = 0; i < N; i++ ) {
+        if( finish[i] == 0 ) {
+            int valid = 1;
+            for( int j = 0; j < M; j++ ){
+                if( Request[i][j] > work[i] ) {
+                    valid = 0;
+                    break;
+                }
+            }
 
+            if( valid ){
+                for( int j = 0; j < M; j++ ) {
+                    work[j] = work[j] + Allocated[i][j];
+                }
+                finish[i] = 1;
+            }
         }
     }
 
-    return (ret);
+    pthread_mutex_unlock(&g_lock);
+
+    // 3. Check the deadlocked (unfinished) processes.
+    for( int i = 0; i < N; i++ ) {
+        if( finish[i] == 0 ){   // deadlocked process is encountered
+            deadlock_count++;
+        }
+    }
+
+    return (deadlock_count);
 }
 
 
 void rm_print_state (char hmsg[]) {
+
+    pthread_mutex_lock(&g_lock);
+
+    int space = 3;
+    if (M == 100) {
+        space = 5;
+    } else if (M >= 10) {
+        space = 4;
+    }
+
+
+    printf("\n#####################\n");
+    printf("%s\n", hmsg);
+    printf("#####################\n");
+
+    // Print Existing vector
+    printf("Exist:\n     ");
+    for (int i = 0; i < M; ++i) {
+        printf("R%-*d", space - 1, i);
+    }
+    printf("\n     ");
+    for (int i = 0; i < M; ++i) {
+        printf("%-*d", space, ExistingRes[i]);
+    }
+    printf("\n");
+
+
+    // Print Available vector
+    printf("Available:\n     ");
+    for (int i = 0; i < M; ++i) {
+        printf("R%-*d", space - 1, i);
+    }
+    printf("\n     ");
+    for (int i = 0; i < M; ++i) {
+        printf("%-*d", space, Available[i]);
+    }
+    printf("\n");
+
+
+    // Print Allocation matrix
+    printf("Allocation:\n     ");
+    for (int i = 0; i < M; ++i) {
+        printf("R%-*d", space - 1, i);
+    }
+    printf("\n");
+    for (int i = 0; i < N; ++i) {
+        printf("T%d:  ", i);
+        for (int j = 0; j < M; ++j) {
+            printf("%-*d", space, Allocated[i][j]);
+        }
+        printf("\n");
+    }
+    printf("\n");
+
+    // Print Request matrix
+    printf("Request:\n     ");
+    for (int i = 0; i < M; ++i) {
+        printf("R%-*d", space - 1, i);
+    }
+    printf("\n");
+    for (int i = 0; i < N; ++i) {
+        printf("T%d:  ", i);
+        for (int j = 0; j < M; ++j) {
+            printf("%-*d", space, Request[i][j]);
+        }
+        printf("\n");
+    }
+    printf("\n");
+
+    // Print MaxDemand matrix
+    printf("MaxDemand:\n     ");
+    for (int i = 0; i < M; ++i) {
+        printf("R%-*d", space - 1, i);
+    }
+    printf("\n");
+    for (int i = 0; i < N; ++i) {
+        printf("T%d:  ", i);
+        for (int j = 0; j < M; ++j) {
+            printf("%-*d", space, MaxDemand[i][j]);
+        }
+        printf("\n");
+    }
+    printf("\n");
+
+    printf("Need:\n     ");
+    for (int i = 0; i < M; ++i) {
+        printf("R%-*d", space - 1, i);
+    }
+    printf("\n");
+
+    for (int i = 0; i < N; ++i) {
+        printf("T%d:  ", i);
+        for (int j = 0; j < M; ++j) {
+            printf("%-*d", space, Need[i][j]);
+        }
+        printf("\n");
+    }
+
+    printf("######################\n");
+
+
+    pthread_mutex_unlock(&g_lock);
+
+
     return;
 }

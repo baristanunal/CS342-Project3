@@ -10,3 +10,6 @@ compile_commands.json
 CTestTestfile.cmake
 _deps
 *.xml
+rm.o
+librm.a
+app
