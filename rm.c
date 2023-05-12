@@ -318,22 +318,6 @@ int rm_release( int release[] ) {
 
 int rm_detection() {
 
-    // Set the running thread id to -1, then find the original tid.
-    int running_tid = -1;
-
-    // Find the running thread id.
-    for( int i = 0; i < N; i++ ) {
-        if( OriginalTid[i] == pthread_self() ){
-            running_tid = i;
-        }
-    }
-
-    // Check if the thread is found, else --error--
-    if (running_tid == -1) {
-        printf("ERROR: The thread can not be found in rm_detection.\n");
-        return -1;
-    }
-
 
     // 1. Let work and finish be vectors of length N and M, respectively.
     int work[M];
