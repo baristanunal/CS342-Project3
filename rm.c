@@ -95,7 +95,6 @@ int rm_claim (int claim[])
             MaxDemand[running_tid][i] = 0;
             Need[running_tid][i] = 0;
         }
-
     }
 
     return 0;
@@ -162,13 +161,19 @@ int rm_request (int request[])
     pthread_mutex_lock(&g_lock);
 
     // Check if request is valid.
-    for( int i = 0; i < N; i++ ) {
+    for( int i = 0; i < M; i++ ) {
+        if (request[i] > ExistingRes[i]) {
+            printf("ERROR: Thread %d requested more instances of resource type %d than available.\n", running_tid, i);
+            pthread_mutex_unlock(&g_lock);
+            return -1;
+        }
         if( Allocated[running_tid][i] + request[i] > MaxDemand[running_tid][i] ) {
             printf( "ERROR: Sum of the request and allocated resources of thread #%d is greater than "
                     "its maximum demand for resource #%d!\n", running_tid, i );
             pthread_mutex_unlock(&g_lock);
             return -1;
         }
+
     }
 
     // Add the valid request to Request Matrix.
@@ -221,24 +226,31 @@ int rm_request (int request[])
     return 0;
 }
 
+
 int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 otherwise.
     int safe = 1;
 
     int pool[M];
     int finish[N];
 
-    // 1. Initialize Work vector.
-    for( int i = 0; i < N; i++ ) {
+    // 1. Initialize Pool vector.
+    for( int i = 0; i < M; i++ ) {
         pool[i] = Available[i];
-        finish[i] = 1;      // assume all processes are finished
     }
 
-    // 2. Initialize Finish vector.
+    // 2. Allocate resources
+    for (int i = 0; i < M; ++i) {
+        Allocated[tid][i] += request[i];
+        Available[i] -= request[i];
+        Need[tid][i] -= request[i];
+    }
+
+    // 3. Initialize Finish vector.
     for( int i = 0; i < N; i++ ) {
         finish[i] = 0;
     }
 
-    // 3. Find a process that is not finished and with a need less than the pool of available resources.
+    // 4. Find a process that is not finished and with a need less than the pool of available resources.
     for( int i = 0; i < N; i++ ) {
         if( finish[i] == 0 ) {
             int valid = 1;
@@ -258,12 +270,19 @@ int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 other
         }
     }
 
-    // 4. Check if all processes are finished.
+    // 5. Check if all processes are finished.
     for( int i = 0; i < N; i++ ) {
         if( finish[i] != 1 ){   // state is unsafe
             safe = 0;
             break;
         }
+    }
+
+    // 6. Release resources.
+    for (int i = 0; i < M; ++i) {
+        Available[i] += request[i];
+        Allocated[tid][i] -= request[i];
+        Need[tid][i] += request[i];
     }
 
     return safe;
@@ -284,7 +303,7 @@ int rm_release( int release[] ) {
 
     // Check if the thread is found, else --error--
     if (running_tid == -1) {
-        printf("ERROR: The thread can not be foundin rm_release!\n");
+        printf("ERROR: The thread can not be found in rm_release!\n");
         return -1;
     }
 
@@ -294,6 +313,7 @@ int rm_release( int release[] ) {
     for( int i = 0; i < M; i++ ) {
         if( release[i] > Allocated[running_tid][i] ) {
             printf("ERROR: Cannot release amount of resources more than allocated!\n");
+            pthread_mutex_unlock(&g_lock);
             return -1;
         }
     }
@@ -318,7 +338,6 @@ int rm_release( int release[] ) {
 
 int rm_detection() {
 
-
     // 1. Let work and finish be vectors of length N and M, respectively.
     int work[M];
     int finish[N];
@@ -326,13 +345,16 @@ int rm_detection() {
 
     pthread_mutex_lock(&g_lock);
 
-    for( int i = 0; i < N; i++ ) {
+    for( int i = 0; i < M; i++ ) {
         work[i] = Available[i];
+    }
+
+    for ( int i = 0; i < N; i++ ) {
         finish[i] = 1;      // assume all processes are finished
     }
 
     for( int i = 0; i < N; i++ ) {
-        for( int j = 0; j < N; j++ ) {
+        for( int j = 0; j < M; j++ ) {
             if( Request[i][j] != 0 ) { // if there is any request, change it to unfinished
                 finish[i] = 0;
                 break;
@@ -344,8 +366,8 @@ int rm_detection() {
     for( int i = 0; i < N; i++ ) {
         if( finish[i] == 0 ) {
             int valid = 1;
-            for( int j = 0; j < M; j++ ){
-                if( Request[i][j] > work[i] ) {
+            for( int j = 0; j < M; j++ ) {
+                if( Request[i][j] > work[j] ) {
                     valid = 0;
                     break;
                 }
@@ -473,10 +495,8 @@ void rm_print_state (char hmsg[]) {
     }
 
     printf("######################\n");
-
-
+    
     pthread_mutex_unlock(&g_lock);
-
 
     return;
 }
