@@ -23,7 +23,7 @@ int ThreadActive[MAXP]; // Current state of threads, 0 -> active || -1 -> termin
 //.....
 //.....
 pthread_mutex_t g_lock;
-pthread_cond_t g_cv_arr[MAXP];
+pthread_cond_t g_cv;
 
 // end of global variables
 
@@ -62,7 +62,7 @@ int rm_thread_ended()
     return -1;
 }
 
-
+//TODO INIT NEED MATRIX && UPDATE MAX DEMAND MATRIX
 int rm_claim (int claim[])
 {
     for (int i = 0; i < N; i++) {
@@ -105,14 +105,14 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
     pthread_mutex_init( &g_lock, NULL );
 
     // initialize (create) resources
-    for (int i = 0; i < M; ++i)
+    for (int i = 0; i < M; i++)
         ExistingRes[i] = r_exist[i];
     // resources initialized (created)
 
     //TODO: her thread N tane mi condition var initlicek? N * M tane cond_var olur?
     //initialize the condition variables
-    for (int i = 0; i < N; ++i) {
-        pthread_cond_init(&g_cv_arr[i], NULL);
+    for (int i = 0; i < N; i++) {
+        pthread_cond_init(&g_cv, NULL);
     }
 
     // initialize allocated, demand, and need arrays
@@ -129,8 +129,6 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
 
 int rm_request (int request[])
 {
-    pthread_mutex_lock(&g_lock);
-
     // Set the running thread id to -1, then find the original tid.
     int running_tid = -1;
 
@@ -143,26 +141,24 @@ int rm_request (int request[])
 
     // Check if the thread is found, else --error--
     if (running_tid == -1) {
-
-        printf("The thread can not be found...");
-
-        // Unlock the mutex lock.
-        pthread_mutex_unlock(&g_lock);
-
+        printf("ERROR: The thread can not be found...\n");
         return -1;
     }
+
+    pthread_mutex_lock(&g_lock);
 
     // Check if request is valid.
     for( int i = 0; i < N; i++ ) {
         if( Allocated[running_tid][i] + request[i] > MaxDemand[running_tid][i] ) {
             printf( "ERROR: Sum of the request and allocated resources of thread #%d is greater than "
-                    "its maximum demand for resource #%d!", running_tid, i );
+                    "its maximum demand for resource #%d!\n", running_tid, i );
+            pthread_mutex_unlock(&g_lock);
             return -1;
         }
     }
 
     // Add the valid request to Request Matrix.
-    for (int i = 0; i < M; ++i) {
+    for (int i = 0; i < M; i++) {
         Request[running_tid][i] += request[i];
     }
 
@@ -181,68 +177,177 @@ int rm_request (int request[])
         }
 
         if (!available) {   // if the sources are not available, wait for signal to try again.
-            pthread_cond_wait(&g_cv_arr[running_tid], &g_lock);
+            pthread_cond_wait(&g_cv, &g_lock);
         }
-
     }
 
-
-
-
-    if( DA ){   //deadlock avoidance
-
-    }
-    else {      //deadlock detection
-
-        // 1. Let work and finish be vectors of length N and M, respectively.
-        int work[M];
-        int finish[N];
-
-        for( int i = 0; i < N; i++ ) {
-            work[i] = ExistingRes[i];
-            finish[i] = 1;      // assume all processes are finished
+    if( DA ){   // deadlock avoidance -- check for safety
+        while (!checkRequestSafety(running_tid, request)) { // if not safe, wait for signal to try again
+            pthread_cond_wait(&g_cv, &g_lock);
         }
-        
-        for( int i = 0; i < N; i++ ) {
-            if( Request[running_tid][i] != 0 ){     // if there is any request, change it to unfinished
-                finish[i] = 0;
+    }
+
+    // Allocate the resources
+    for (int i = 0; i < M; i++) {
+        if ( DA != 0 ) {
+            Need[running_tid][i] = Need[running_tid][i] - request[i];   // In case of D.A. -- Update the Need Matrix.
+        }
+
+        Allocated[running_tid][i] += request[i];        //Update the Allocated Matrix.
+        ExistingRes[i] = ExistingRes[i] - request[i];   //Update the Existing Resources.
+    }
+
+    // Update the Request Matrix.
+    for (int i = 0; i < M; i++) {
+        Request[running_tid][i] = Request[running_tid][i] - request[i];
+    }
+
+    pthread_mutex_unlock(&g_lock);
+
+    return 0;
+}
+
+int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 otherwise.
+    int safe = 1;
+
+    int pool[M];
+    int finish[N];
+
+    // 1. Initialize Work vector.
+    for( int i = 0; i < N; i++ ) {
+        pool[i] = ExistingRes[i];
+        finish[i] = 1;      // assume all processes are finished
+    }
+
+    // 2. Initialize Finish vector.
+    for( int i = 0; i < N; i++ ) {
+        finish[i] = 0;
+    }
+
+    // 3. Find a process that is not finished and with a need less than the pool of available resources.
+    for( int i = 0; i < N; i++ ) {
+        if( finish[i] == 0 ) {
+            int valid = 1;
+            for( int j = 0; j < M; j++ ){
+                if( Need[i][j] > pool[j] ) {
+                    valid = 0;
+                    break;
+                }
+            }
+
+            if( valid ){
+                for( int j = 0; j < M; j++ ) {
+                    pool[j] = pool[j] + Allocated[i][j];
+                }
+                finish[i] = 1;
             }
         }
-
-        // 2. Find an index i such that
-        for( int i = 0; i < N; i++ ){
-            if( finish[i] == 0 && request[i] <= work[i] ){
-
-            }
-        }
-
-
-        pthread_mutex_lock( &g_lock );
-
-        pthread_mutex_unlock( &g_lock );
     }
+
+    // 4. Check if all processes are finished.
+    for( int i = 0; i < N; i++ ) {
+        if( finish[i] != 1 ){   // state is unsafe
+            safe = 0;
+            break;
+        }
+    }
+
+    return safe;
+}
+
+
+int rm_release( int release[] ) {
+
+    // Set the running thread id to -1, then find the original tid.
+    int running_tid = -1;
+
+    // Find the running thread id.
+    for( int i = 0; i < N; i++ ) {
+        if( OriginalTid[i] == pthread_self() ){
+            running_tid = i;
+        }
+    }
+
+    // Check if the thread is found, else --error--
+    if (running_tid == -1) {
+        printf("ERROR: The thread can not be found!\n");
+        return -1;
+    }
+
+    pthread_mutex_lock(&g_lock);
+
+    // 1. Check if amount of releases are valid.
+    for( int i = 0; i < M; i++ ) {
+        if( release[i] > Allocated[running_tid][i] ) {
+            printf("ERROR: Cannot release amount of resources more than allocated!\n");
+            return -1;
+        }
+    }
+
+    // 2. Release the resources.
+    for( int i = 0; i < M; i++ ) {
+        Allocated[running_tid][i] = Allocated[running_tid][i] - release[i]; // Update the Allocated.
+        ExistingRes[i] = ExistingRes[i] + release[i];                       // Update the Existing Resources.
+
+        if (DA) {
+            Need[running_tid][i] = Need[running_tid][i] + release[i];
+        }
+    }
+
+    // 3. Wake up the blocked threads.
+    pthread_cond_broadcast(&g_cv);
+    pthread_mutex_unlock(&g_lock);
 
     return 0;
 }
 
 
-int rm_release (int release[])
-{
+int rm_detection() {
     int ret = 0;
+
+    // Set the running thread id to -1, then find the original tid.
+    int running_tid = -1;
+
+    // Find the running thread id.
+    for( int i = 0; i < N; i++ ) {
+        if( OriginalTid[i] == pthread_self() ){
+            running_tid = i;
+        }
+    }
+
+    // Check if the thread is found, else --error--
+    if (running_tid == -1) {
+        printf("ERROR: The thread can not be found...\n");
+        return -1;
+    }
+
+
+    // 1. Let work and finish be vectors of length N and M, respectively.
+    int work[M];
+    int finish[N];
+
+    for( int i = 0; i < N; i++ ) {
+        work[i] = ExistingRes[i];
+        finish[i] = 1;      // assume all processes are finished
+    }
+
+    for( int i = 0; i < N; i++ ) {
+        if( Request[running_tid][i] != 0 ){     // if there is any request, change it to unfinished
+            finish[i] = 0;
+        }
+    }
+
+    // 2. Find an index i such that
+    for( int i = 0; i < N; i++ ){
+        if( finish[i] == 0 && request[i] <= work[i] ){
+
+        }
+    }
 
     return (ret);
 }
 
 
-int rm_detection()
-{
-    int ret = 0;
-    
-    return (ret);
-}
-
-
-void rm_print_state (char hmsg[])
-{
+void rm_print_state (char hmsg[]) {
     return;
 }

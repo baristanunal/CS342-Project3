@@ -14,4 +14,6 @@ int rm_release (int release[]);
 int rm_detection();
 void rm_print_state (char headermsg[]);
 
+int checkRequestSafety(int tid, int request[]);
+
 #endif /* RM_H */
