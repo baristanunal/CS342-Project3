@@ -208,12 +208,12 @@ int rm_request (int request[])
 
     // Allocate the resources
     for (int i = 0; i < M; i++) {
-        if ( DA != 0 ) {
+        if ( DA ) {
             Need[running_tid][i] = Need[running_tid][i] - request[i];   // In case of D.A. -- Update the Need Matrix.
         }
 
-        Allocated[running_tid][i] += request[i];        //Update the Allocated Matrix.
-        Available[i] = Available[i] - request[i];   //Update the Existing Resources.
+        Allocated[running_tid][i] += request[i];        // Update the Allocated Matrix.
+        Available[i] = Available[i] - request[i];       // Update the Existing Resources.
     }
 
     // Update the Request Matrix.
@@ -251,24 +251,30 @@ int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 other
     }
 
     // 4. Find a process that is not finished and with a need less than the pool of available resources.
-    for( int i = 0; i < N; i++ ) {
-        if( finish[i] == 0 ) {
-            int valid = 1;
-            for( int j = 0; j < M; j++ ){
-                if( Need[i][j] > pool[j] ) {
-                    valid = 0;
-                    break;
+    int found = 1;
+    while (found) {
+        found = 0;
+        for (int i = 0; i < N; ++i) {
+            if (finish[i] == 0) {
+                int candidate = 1;
+                for (int j = 0; j < M; ++j) {
+                    if (pool[j] <= Need[i][j]) {
+                        candidate = 0;
+                        break;
+                    }
                 }
-            }
-
-            if( valid ){
-                for( int j = 0; j < M; j++ ) {
-                    pool[j] = pool[j] + Allocated[i][j];
+                if (candidate) {
+                    // Step 3: Update Work and Finish
+                    for (int j = 0; j < M; ++j) {
+                        pool[j] = pool[j] + Allocated[i][j];
+                    }
+                    finish[i] = 1;
+                    found = 1;
                 }
-                finish[i] = 1;
             }
         }
     }
+
 
     // 5. Check if all processes are finished.
     for( int i = 0; i < N; i++ ) {
@@ -321,10 +327,10 @@ int rm_release( int release[] ) {
     // 2. Release the resources.
     for( int i = 0; i < M; i++ ) {
         Allocated[running_tid][i] = Allocated[running_tid][i] - release[i]; // Update the Allocated.
-        Available[i] = Available[i] + release[i];                       // Update the Existing Resources.
+        Available[i] = Available[i] + release[i];                           // Update the Available Resources.
 
         if (DA) {
-            Need[running_tid][i] = Need[running_tid][i] + release[i];
+            Need[running_tid][i] = Need[running_tid][i] + release[i]; // ???
         }
     }
 
@@ -363,21 +369,26 @@ int rm_detection() {
     }
 
     // 2. Find a process that is not finished and request is less than or equal to work.
-    for( int i = 0; i < N; i++ ) {
-        if( finish[i] == 0 ) {
-            int valid = 1;
-            for( int j = 0; j < M; j++ ) {
-                if( Request[i][j] > work[j] ) {
-                    valid = 0;
-                    break;
+    int found = 1;
+    while (found) {
+        found = 0;
+        for (int i = 0; i < N; ++i) {
+            if( finish[i] == 0 ) {
+                int candidate = 1;
+                for (int j = 0; j < M; ++j) {
+                    if (work[j] <= Request[i][j]) {
+                        candidate = 0;
+                        break;
+                    }
                 }
-            }
-
-            if( valid ){
-                for( int j = 0; j < M; j++ ) {
-                    work[j] = work[j] + Allocated[i][j];
+                if (candidate) {
+                    // Step 3: Update Work and Finish
+                    for (int j = 0; j < M; ++j) {
+                        work[j] = work[j] + Allocated[i][j];
+                    }
+                    finish[i] = 1;
+                    found = 1;
                 }
-                finish[i] = 1;
             }
         }
     }
@@ -495,7 +506,7 @@ void rm_print_state (char hmsg[]) {
     }
 
     printf("######################\n");
-    
+
     pthread_mutex_unlock(&g_lock);
 
     return;
