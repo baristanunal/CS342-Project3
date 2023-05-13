@@ -28,6 +28,73 @@ pthread_cond_t g_cv;
 
 // end of global variables
 
+
+int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 otherwise.
+    int safe = 1;
+
+    int pool[M];
+    int finish[N];
+
+    // 1. Allocate resources
+    for (int i = 0; i < M; ++i) {
+        Allocated[tid][i] = Allocated[tid][i] + request[i];
+        Available[i] = Available[i] - request[i];
+        Need[tid][i] = Need[tid][i] - request[i];
+    }
+
+    // 2. Initialize Pool vector.
+    for( int i = 0; i < M; i++ ) {
+        pool[i] = Available[i];
+    }
+
+    // 3. Initialize Finish vector.
+    for( int i = 0; i < N; i++ ) {
+        finish[i] = 0;
+    }
+
+    // 4. Find a process that is not finished and with a need less than the pool of available resources.
+    int found = 1;
+    while (found) {
+        found = 0;
+        for (int i = 0; i < N; ++i) {
+            if (finish[i] == 0) {
+                int candidate = 1;
+                for (int j = 0; j < M; ++j) {
+                    if (pool[j] <= Need[i][j]) {
+                        candidate = 0;
+                        break;
+                    }
+                }
+                if (candidate) {
+                    for (int j = 0; j < M; ++j) {
+                        pool[j] = pool[j] + Allocated[i][j];
+                    }
+                    finish[i] = 1;
+                    found = 1;
+                }
+            }
+        }
+    }
+
+    // 5. Check if all processes are finished.
+    for( int i = 0; i < N; i++ ) {
+        if( finish[i] != 1 ) {   // state is unsafe
+            safe = 0;
+            break;
+        }
+    }
+
+    // 6. Release resources.
+    for (int i = 0; i < M; ++i) {
+        Available[i] = Available[i] + request[i];
+        Allocated[tid][i] = Allocated[tid][i] - request[i];
+        Need[tid][i] = Need[tid][i] + request[i];
+    }
+
+    return safe;
+}
+
+
 int rm_thread_started(int tid)
 {
 
@@ -173,7 +240,6 @@ int rm_request (int request[])
             pthread_mutex_unlock(&g_lock);
             return -1;
         }
-
     }
 
     // Add the valid request to Request Matrix.
@@ -211,9 +277,8 @@ int rm_request (int request[])
         if ( DA ) {
             Need[running_tid][i] = Need[running_tid][i] - request[i];   // In case of D.A. -- Update the Need Matrix.
         }
-
-        Allocated[running_tid][i] += request[i];        // Update the Allocated Matrix.
-        Available[i] = Available[i] - request[i];       // Update the Existing Resources.
+        Allocated[running_tid][i] = Allocated[running_tid][i] + request[i];         // Update the Allocated Matrix.
+        Available[i] = Available[i] - request[i];                                   // Update the Available.
     }
 
     // Update the Request Matrix.
@@ -226,72 +291,6 @@ int rm_request (int request[])
     return 0;
 }
 
-
-int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 otherwise.
-    int safe = 1;
-
-    int pool[M];
-    int finish[N];
-
-    // 1. Allocate resources
-    for (int i = 0; i < M; ++i) {
-        Allocated[tid][i] = Allocated[tid][i] + request[i];
-        Available[i] = Available[i] - request[i];
-        Need[tid][i] = Need[tid][i] - request[i];
-    }
-
-    // 2. Initialize Pool vector.
-    for( int i = 0; i < M; i++ ) {
-        pool[i] = Available[i];
-    }
-
-    // 3. Initialize Finish vector.
-    for( int i = 0; i < N; i++ ) {
-        finish[i] = 0;
-    }
-
-    // 4. Find a process that is not finished and with a need less than the pool of available resources.
-    int found = 1;
-    while (found) {
-        found = 0;
-        for (int i = 0; i < N; ++i) {
-            if (finish[i] == 0) {
-                int candidate = 1;
-                for (int j = 0; j < M; ++j) {
-                    if (pool[j] <= Need[i][j]) {
-                        candidate = 0;
-                        break;
-                    }
-                }
-                if (candidate) {
-                    // Step 3: Update Work and Finish
-                    for (int j = 0; j < M; ++j) {
-                        pool[j] = pool[j] + Allocated[i][j];
-                    }
-                    finish[i] = 1;
-                    found = 1;
-                }
-            }
-        }
-    }
-
-    // 5. Check if all processes are finished.
-    for( int i = 0; i < N; i++ ) {
-        if( finish[i] != 1 ){   // state is unsafe
-            safe = 0;
-            break;
-        }
-    }
-
-    // 6. Release resources.
-    for (int i = 0; i < M; ++i) {
-        Available[i] = Available[i] + request[i];
-        Allocated[tid][i] = Allocated[tid][i] - request[i];
-        Need[tid][i] = Need[tid][i] + request[i];
-    }
-
-    return safe;
-}
 
 
 int rm_release( int release[] ) {
