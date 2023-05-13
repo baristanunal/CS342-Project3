@@ -6,11 +6,11 @@
 #include <stdarg.h>
 #include "rm.h"
 
-#define NUMR 5        // number of resource types
-#define NUMP 3        // number of threads
+#define NUMR 3       // number of resource types
+#define NUMP 5        // number of threads
 
 int AVOID = 1;
-int exist[NUMR] = {8, 8, 8, 8, 8};  // resources existing in the system
+int exist[NUMR] = {10, 5, 7};  // resources existing in the system
 
 void pr(int tid, char astr[], int m, int r[]) {
     int i;
@@ -36,55 +36,79 @@ void setarray(int r[NUMR], int m, ...) {
     return;
 }
 
-void *threadfunc1(void *a) {
+void *threadfunc0(void *a) {
     int tid;
     int request1[NUMR];
     int request2[NUMR];
-    int request3[NUMR];
+    //int request3[NUMR];
     int claim[NUMR];
 
     tid = *((int *) a);
     rm_thread_started(tid);
 
-    setarray(claim, NUMR, 8, 8, 0, 0, 8);
+    setarray(claim, NUMR, 7, 5, 3);
     rm_claim(claim);
 
+    //sleep(2);
 
-    setarray(request1, NUMR, 0, 8, 0, 0, 0);
+    setarray(request1, NUMR, 0, 1, 0);
     pr(tid, "REQ", NUMR, request1);
     rm_request(request1);
-    rm_print_state("The current state");
+    rm_print_state("T0: The current state");
 
+    sleep(8);
 
-    sleep(2);
-
-    setarray(request2, NUMR, 8, 0, 0, 0, 0);
+    setarray(request2, NUMR, 0, 2, 0);
     pr(tid, "REQ", NUMR, request2);
     rm_request(request2);
-    rm_print_state("The current state");
+    rm_print_state("T0: The current state");
+/*
+    sleep(3);
 
-
-    sleep(2);
-
-    setarray(request3, NUMR, 0, 0, 0, 0, 8);
-    pr(tid, "REQ", NUMR, request3);
-    rm_request(request3);
-    rm_print_state("The current state");
-
-    sleep(2);
-
-    pr(tid, "REL", NUMR, request1);
-    rm_release(request1);
-    rm_print_state("The current state");
-
-    pr(tid, "REL", NUMR, request2);
-    rm_release(request2);
-    rm_print_state("The current state");
-
+    setarray(request3, NUMR, 3, 3, 3, 0);
     pr(tid, "REL", NUMR, request3);
     rm_release(request3);
-    rm_print_state("The current state");
+    rm_print_state("T0: The current state");
+*/
+    rm_thread_ended();
+    pthread_exit(NULL);
+}
 
+void *threadfunc1(void *a) {
+    int tid;
+    int request1[NUMR];
+    int request2[NUMR];
+    //int request3[NUMR];
+    int claim[NUMR];
+
+    tid = *((int *) a);
+    rm_thread_started(tid);
+
+    setarray(claim, NUMR, 3, 2, 2);
+    rm_claim(claim);
+
+    sleep(1);
+
+    setarray(request1, NUMR, 2, 0, 0);
+    pr(tid, "REQ", NUMR, request1);
+    rm_request(request1);
+    rm_print_state("T1: The current state");
+
+
+    sleep(5);
+
+    setarray(request2, NUMR, 1, 0, 2);
+    pr(tid, "REQ", NUMR, request2);
+    rm_request(request2);
+    rm_print_state("T1: The current state");
+/*
+    sleep(3);
+
+    setarray(request3, NUMR, 0, 0, 3, 3);
+    pr(tid, "REL", NUMR, request3);
+    rm_release(request3);
+    rm_print_state("T1: The current state");
+*/
     rm_thread_ended();
     pthread_exit(NULL);
 }
@@ -92,49 +116,37 @@ void *threadfunc1(void *a) {
 void *threadfunc2(void *a) {
     int tid;
     int request1[NUMR];
-    int request2[NUMR];
-    int request3[NUMR];
+    //int request2[NUMR];
+    //int request3[NUMR];
     int claim[NUMR];
 
     tid = *((int *) a);
     rm_thread_started(tid);
 
-    setarray(claim, NUMR, 8, 8, 8, 0, 0);
+    setarray(claim, NUMR, 9, 0, 2);
     rm_claim(claim);
 
-    setarray(request1, NUMR, 8, 0, 0, 0, 0);
+    sleep(2);
+
+    setarray(request1, NUMR, 3, 0, 2);
     pr(tid, "REQ", NUMR, request1);
     rm_request(request1);
-    rm_print_state("The current state");
+    rm_print_state("T2: The current state");
+/*
+    sleep(3);
 
-    sleep(2);
-
-    setarray(request2, NUMR, 0, 8, 0, 0, 0);
+    setarray(request2, NUMR, 0, 3, 0, 0);
     pr(tid, "REQ", NUMR, request2);
     rm_request(request2);
-    rm_print_state("The current state");
+    rm_print_state("T2: The current state");
 
-    sleep(2);
+    sleep(3);
 
-    setarray(request3, NUMR, 0, 0, 8, 0, 0);
-    pr(tid, "REQ", NUMR, request3);
-    rm_request(request3);
-    rm_print_state("The current state");
-
-    sleep(2);
-
-    pr(tid, "REL", NUMR, request1);
-    rm_release(request1);
-    rm_print_state("The current state");
-
-    pr(tid, "REL", NUMR, request2);
-    rm_release(request2);
-    rm_print_state("The current state");
-
+    setarray(request3, NUMR, 0, 3, 0, 3);
     pr(tid, "REL", NUMR, request3);
     rm_release(request3);
-    rm_print_state("The current state");
-
+    rm_print_state("T2: The current state");
+*/
     rm_thread_ended();
     pthread_exit(NULL);
 }
@@ -143,56 +155,73 @@ void *threadfunc3(void *a) {
     int tid;
     int request1[NUMR];
     int request2[NUMR];
-    int request3[NUMR];
-    int request4[NUMR];
-    int request5[NUMR];
+    //int request3[NUMR];
     int claim[NUMR];
 
     tid = *((int *) a);
     rm_thread_started(tid);
 
-    setarray(claim, NUMR, 0, 0, 8, 8, 8);
+    setarray(claim, NUMR, 2, 2, 2);
     rm_claim(claim);
 
-    setarray(request1, NUMR, 0, 0, 8, 0, 0);
+    sleep(3);
+
+    setarray(request1, NUMR, 2, 1, 1);
     pr(tid, "REQ", NUMR, request1);
     rm_request(request1);
-    rm_print_state("The current state");
+    rm_print_state("T3: The current state");
 
-    sleep(2);
+    sleep(6);
 
-    setarray(request2, NUMR, 0, 0, 0, 8, 0);
-    pr(tid, "REQ", NUMR, request2);
-    rm_request(request2);
-    rm_print_state("The current state");
-
-    sleep(2);
-
-    setarray(request3, NUMR, 0, 0, 0, 0, 8);
-    pr(tid, "REQ", NUMR, request3);
-    rm_request(request3);
-    rm_print_state("The current state");
-
-    sleep(2);
-
-    pr(tid, "REL", NUMR, request1);
-    rm_release(request1);
-    rm_print_state("The current state");
-
+    setarray(request2, NUMR, 2, 1, 1);
     pr(tid, "REL", NUMR, request2);
     rm_release(request2);
-    rm_print_state("The current state");
+    rm_print_state("T3: The current state");
+/*
+    sleep(3);
 
-    setarray(request4, NUMR, 0, 0, 0, 0, 5);
-    pr(tid, "REL", NUMR, request4);
-    rm_release(request4);
-    rm_print_state("The current state");
+    setarray(request3, NUMR, 0, 3, 0, 3);
+    pr(tid, "REL", NUMR, request3);
+    rm_release(request3);
+    rm_print_state("T2: The current state");
+*/
+    rm_thread_ended();
+    pthread_exit(NULL);
+}
 
-    setarray(request5, NUMR, 0, 0, 0, 0, 3);
-    pr(tid, "REL", NUMR, request5);
-    rm_release(request5);
-    rm_print_state("The current state");
+void *threadfunc4(void *a) {
+    int tid;
+    int request1[NUMR];
+    //int request2[NUMR];
+    int claim[NUMR];
 
+    tid = *((int *) a);
+    rm_thread_started(tid);
+
+    setarray(claim, NUMR, 4, 3, 3);
+    rm_claim(claim);
+
+    sleep(4);
+
+    setarray(request1, NUMR, 0, 0, 2);
+    pr(tid, "REQ", NUMR, request1);
+    rm_request(request1);
+    rm_print_state("T4: The current state");
+/*
+    sleep(3);
+
+    setarray(request2, NUMR, 3, 3, 0);
+    pr(tid, "REQ", NUMR, request2);
+    rm_request(request2);
+    rm_print_state("T4: The current state");
+
+    sleep(3);
+
+    setarray(request3, NUMR, 0, 3, 0, 3);
+    pr(tid, "REL", NUMR, request3);
+    rm_release(request3);
+    rm_print_state("T2: The current state");
+*/
     rm_thread_ended();
     pthread_exit(NULL);
 }
@@ -219,26 +248,37 @@ int main(int argc, char **argv) {
     i = 0;  // we select a tid for the thread
     tids[i] = i;
     pthread_create(&(threadArray[i]), NULL,
-                   (void *) threadfunc1, (void *) &tids[i]);
+                   (void *) threadfunc0, (void *) &tids[i]);
 
     i = 1;  // we select a tid for the thread
     tids[i] = i;
     pthread_create(&(threadArray[i]), NULL,
-                   (void *) threadfunc2, (void *) &tids[i]);
+                   (void *) threadfunc1, (void *) &tids[i]);
 
     i = 2;  // we select a tid for the thread
     tids[i] = i;
     pthread_create(&(threadArray[i]), NULL,
+                   (void *) threadfunc2, (void *) &tids[i]);
+
+    i = 3;  // we select a tid for the thread
+    tids[i] = i;
+    pthread_create(&(threadArray[i]), NULL,
                    (void *) threadfunc3, (void *) &tids[i]);
 
+    i = 4;  // we select a tid for the thread
+    tids[i] = i;
+    pthread_create(&(threadArray[i]), NULL,
+                   (void *) threadfunc4, (void *) &tids[i]);
+
     count = 0;
+    usleep(100000);
     while (count < 10) {
         sleep(1);
-        rm_print_state("The current state");
+        rm_print_state("MAIN: The Current State");
         ret = rm_detection();
         if (ret > 0) {
             printf("deadlock detected, count=%d\n", ret);
-            rm_print_state("state after deadlock");
+            rm_print_state("State After Deadlock");
         }
         count++;
     }

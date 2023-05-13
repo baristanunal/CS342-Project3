@@ -60,7 +60,7 @@ int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 other
             if (finish[i] == 0) {
                 int candidate = 1;
                 for (int j = 0; j < M; ++j) {
-                    if (pool[j] <= Need[i][j]) {
+                    if (pool[j] < Need[i][j]) {
                         candidate = 0;
                         break;
                     }
@@ -364,7 +364,7 @@ int rm_detection() {
     }
 
     for ( int i = 0; i < N; i++ ) {
-        finish[i] = 0;      // assume all processes are finished
+        finish[i] = 0;      // assume all processes are not finished
     }
 
     /*
@@ -386,13 +386,14 @@ int rm_detection() {
             if( finish[i] == 0 ) {
                 int candidate = 1;
                 for (int j = 0; j < M; j++) {
-                    if (work[j] <= Request[i][j]) {
+                    if (work[j] < Request[i][j]) {
                         candidate = 0;
                         break;
                     }
                 }
+
                 if (candidate) {
-                    // Step 3: Update Work and Finish
+
                     for (int j = 0; j < M; j++) {
                         work[j] = work[j] + Allocated[i][j];
                     }
