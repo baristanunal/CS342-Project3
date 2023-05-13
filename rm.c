@@ -145,7 +145,7 @@ int rm_request (int request[])
 
     // Find the running thread id.
     for( int i = 0; i < N; i++ ) {
-        if( OriginalTid[i] == pthread_self() ){
+        if( OriginalTid[i] == pthread_self() ) {
             running_tid = i;
         }
     }
@@ -167,7 +167,7 @@ int rm_request (int request[])
             pthread_mutex_unlock(&g_lock);
             return -1;
         }
-        if( Allocated[running_tid][i] + request[i] > MaxDemand[running_tid][i] ) {
+        if( DA && Allocated[running_tid][i] + request[i] > MaxDemand[running_tid][i] ) {
             printf( "ERROR: Sum of the request and allocated resources of thread #%d is greater than "
                     "its maximum demand for resource #%d!\n", running_tid, i );
             pthread_mutex_unlock(&g_lock);
@@ -178,7 +178,7 @@ int rm_request (int request[])
 
     // Add the valid request to Request Matrix.
     for (int i = 0; i < M; i++) {
-        Request[running_tid][i] += request[i];
+        Request[running_tid][i] = Request[running_tid][i] + request[i];
     }
 
     // Check for availability of the resources.
@@ -189,7 +189,7 @@ int rm_request (int request[])
         available = 1;
 
         for (int i = 0; i < M; i++) {
-            if (request[i] > Available[i]) {      // BREAK - if a request exceeds the available amount, sources are not available.
+            if (request[i] > Available[i]) {    // if a request exceeds the available amount, sources are not available.
                 available = 0;
                 break;
             }
@@ -233,16 +233,16 @@ int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 other
     int pool[M];
     int finish[N];
 
-    // 1. Initialize Pool vector.
-    for( int i = 0; i < M; i++ ) {
-        pool[i] = Available[i];
+    // 1. Allocate resources
+    for (int i = 0; i < M; ++i) {
+        Allocated[tid][i] = Allocated[tid][i] + request[i];
+        Available[i] = Available[i] - request[i];
+        Need[tid][i] = Need[tid][i] - request[i];
     }
 
-    // 2. Allocate resources
-    for (int i = 0; i < M; ++i) {
-        Allocated[tid][i] += request[i];
-        Available[i] -= request[i];
-        Need[tid][i] -= request[i];
+    // 2. Initialize Pool vector.
+    for( int i = 0; i < M; i++ ) {
+        pool[i] = Available[i];
     }
 
     // 3. Initialize Finish vector.
@@ -275,7 +275,6 @@ int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 other
         }
     }
 
-
     // 5. Check if all processes are finished.
     for( int i = 0; i < N; i++ ) {
         if( finish[i] != 1 ){   // state is unsafe
@@ -286,9 +285,9 @@ int checkRequestSafety(int tid, int request[]) {    //returns 1 if safe, 0 other
 
     // 6. Release resources.
     for (int i = 0; i < M; ++i) {
-        Available[i] += request[i];
-        Allocated[tid][i] -= request[i];
-        Need[tid][i] += request[i];
+        Available[i] = Available[i] + request[i];
+        Allocated[tid][i] = Allocated[tid][i] - request[i];
+        Need[tid][i] = Need[tid][i] + request[i];
     }
 
     return safe;
@@ -330,7 +329,7 @@ int rm_release( int release[] ) {
         Available[i] = Available[i] + release[i];                           // Update the Available Resources.
 
         if (DA) {
-            Need[running_tid][i] = Need[running_tid][i] + release[i]; // ???
+            Need[running_tid][i] = Need[running_tid][i] + release[i];
         }
     }
 
@@ -356,9 +355,10 @@ int rm_detection() {
     }
 
     for ( int i = 0; i < N; i++ ) {
-        finish[i] = 1;      // assume all processes are finished
+        finish[i] = 0;      // assume all processes are finished
     }
 
+    /*
     for( int i = 0; i < N; i++ ) {
         for( int j = 0; j < M; j++ ) {
             if( Request[i][j] != 0 ) { // if there is any request, change it to unfinished
@@ -367,15 +367,16 @@ int rm_detection() {
             }
         }
     }
+     */
 
     // 2. Find a process that is not finished and request is less than or equal to work.
     int found = 1;
     while (found) {
         found = 0;
-        for (int i = 0; i < N; ++i) {
+        for (int i = 0; i < N; i++) {
             if( finish[i] == 0 ) {
                 int candidate = 1;
-                for (int j = 0; j < M; ++j) {
+                for (int j = 0; j < M; j++) {
                     if (work[j] <= Request[i][j]) {
                         candidate = 0;
                         break;
@@ -383,7 +384,7 @@ int rm_detection() {
                 }
                 if (candidate) {
                     // Step 3: Update Work and Finish
-                    for (int j = 0; j < M; ++j) {
+                    for (int j = 0; j < M; j++) {
                         work[j] = work[j] + Allocated[i][j];
                     }
                     finish[i] = 1;
