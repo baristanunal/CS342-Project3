@@ -122,7 +122,8 @@ int rm_thread_ended()
                 printf( "ERROR: Thread %d is already terminated!\n", i );
                 return -1;
             }
-            ThreadActive[i] = -1;
+            ThreadActive[i] = -1;   //set the activity to -1 if thread ended.
+            //OriginalTid[i] = -1;    //set the tid in the arrays to -1 if thread ended.
             return 0;
         }
     }
@@ -140,13 +141,18 @@ int rm_claim (int claim[])
         }
     }
 
-    int running_tid;
+    int running_tid = -1;
 
     //find the running thread id.
     for( int i = 0; i < N; i++ ){
         if( OriginalTid[i] == pthread_self() ){
             running_tid = i;
         }
+    }
+
+    if(running_tid == -1) {
+        //could not found the thread -- return -1
+        return -1;
     }
 
     // populate MaxDemand and Need matrix with claim info if D.A.
@@ -163,6 +169,9 @@ int rm_claim (int claim[])
             Need[running_tid][i] = 0;
         }
     }
+
+
+
 
     return 0;
 }
@@ -198,6 +207,7 @@ int rm_init(int p_count, int r_count, int r_exist[],  int avoid)
         for( int j = 0; j < M; j++ ){
             Allocated[i][j] = 0;
             MaxDemand[i][j] = 0;
+            Request[i][j] = 0;
             Need[i][j] = 0;
         }
     }
