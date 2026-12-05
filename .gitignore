@@ -13,3 +13,5 @@ _deps
 rm.o
 librm.a
 app
+.idea/
+app
